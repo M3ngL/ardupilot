@@ -8,6 +8,15 @@
 #include <AP_Scheduler/AP_Scheduler.h>
 #include "LogStructure.h"
 
+#include <Attack_Detect/Attack_Detect.cpp>
+
+#include <AP_Logger/AP_Logger_config.h>
+#include <AP_Logger/AP_Logger.h>
+// #include <iostream>
+
+AttackDetect& AD_singleton = AttackDetect::getInstance();
+
+
 // Write an ANG packet
 void AC_AttitudeControl::Write_ANG() const
 {
@@ -50,7 +59,12 @@ void AC_AttitudeControl::Write_Rate(const AC_PosControl &pos_control) const
         accel_out       : _motors.get_throttle(),
         throttle_slew   : _motors.get_throttle_slew_rate()
     };
+
     AP::logger().WriteBlock(&pkt_rate, sizeof(pkt_rate));
+
+    // M3nglin ML data collect
+    AD_singleton.getOnceData(rate_targets, gyro_rate, pkt_rate.control_accel, pkt_rate.accel);
+
 
     /*
       log P/PD gain scale if not == 1.0
@@ -70,6 +84,25 @@ void AC_AttitudeControl::Write_Rate(const AC_PosControl &pos_control) const
         };
         AP::logger().WriteBlock(&pkt_ATSC, sizeof(pkt_ATSC));
     }
+
+    // M3nglin attack detect
+    uint64_t _start = AP_HAL::micros64();
+    // uint64_t _start = AP::scheduler().get_loop_start_time_us();
+    if(AD_singleton.roll_buffer.filled){
+        if(AD_singleton.dataProcess()){
+            int rns = AD_singleton.predict();
+            uint64_t _end = AP_HAL::micros64();
+            uint64_t _process_time = _end - _start;
+            // std::cout << "Process Time: " << _process_time << std::endl;
+            AP::logger().Write("RNS", "TimeUS,ProcessTime,PredictRns","QQI",
+                        AP_HAL::micros64(),
+                        _process_time,
+                        rns
+                        );
+            // std::cout << rns;
+        }
+    }
+
 }
 
 #endif // HAL_LOGGING_ENABLED
