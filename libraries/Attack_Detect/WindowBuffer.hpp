@@ -1,13 +1,16 @@
 #pragma once
+
+#define TIME_WINDOW_SIZE 20
+
 class WindowBuffer {
 public:
-    float buffer[20] = {0};  // 存储数据的缓冲区
-    int capacity = 20;  // 缓冲区的最大容量（窗口大小）
+    float buffer[TIME_WINDOW_SIZE] = {0};  // 存储数据的缓冲区
+    int capacity = TIME_WINDOW_SIZE;  // 缓冲区的最大容量（窗口大小）
     int head;  // 指向最新数据的位置
     bool filled;  // 是否填满了一个完整窗口
 
 public:
-    WindowBuffer(const int size) : head(0), filled(false) {
+    WindowBuffer() : head(0), filled(false) {
     }
 
     // 添加新数据，旧数据被覆盖
@@ -17,8 +20,8 @@ public:
         if (head == 0) filled = true;  // 标记缓冲区已满
     }
 
-    std::array<float, 20> get_window() const {
-        std::array<float, 20> window; // 声明为静态局部数组
+    std::array<float, TIME_WINDOW_SIZE> get_window() const {
+        std::array<float, TIME_WINDOW_SIZE> window; // 声明为静态局部数组
 
         if (!filled && head == 0) return window; // 还没填满时返回空
 
