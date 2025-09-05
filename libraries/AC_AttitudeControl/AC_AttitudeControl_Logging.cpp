@@ -14,8 +14,12 @@
 #include <AP_Logger/AP_Logger.h>
 // #include <iostream>
 
-AttackDetect& AD_singleton = AttackDetect::getInstance();
-
+#ifdef USE_JSON_MODEL
+AttackDetectJson& AD_singleton = AttackDetectJson::getInstance();
+#endif
+#ifdef USE_ARRAY_MODEL
+AttackDetectArray& AD_singleton = AttackDetectArray::getInstance();
+#endif
 
 // Write an ANG packet
 void AC_AttitudeControl::Write_ANG() const

@@ -31,38 +31,41 @@ float AttackDetectArray::predict() {
         Y_diff_mean, Y_diff_std, Y_diff_min, Y_diff_max, Y_diff_crestFactor,
         A_diff_mean, A_diff_std, A_diff_min, A_diff_max, A_diff_crestFactor
     };
-    // 三分类模型
-    return predict_node(DecisionTree, current_features);
 
-    // 多分类模型
-    // return predict_node(DecisionTreeMulti, current_features);
+    #ifdef THREE_CLASS_MODEL
+    return predict_node(DecisionTree, current_features);
+    #endif
+    #ifdef MULTI_CLASS_MODEL
+    return predict_node(DecisionTreeMulti, current_features);
+    #endif
 }
 #endif
 
 #ifdef USE_JSON_MODEL
 // json model
 AttackDetectJson::AttackDetectJson() : AttackDetectBase() {
+    #ifdef THREE_CLASS_MODEL
     std::ifstream f("/home/m3/arducopterV4.6.0/libraries/Attack_Detect/decision_tree_model_three.json");
+    #endif
+    #ifdef MULTI_CLASS_MODEL
+    std::ifstream f("/home/m3/arducopterV4.6.0/libraries/Attack_Detect/decision_tree_model_multi.json");
+    #endif
     _model = json::parse(f);
 }   
 
-float AttackDetectJson::predict_node(const json& node, const float* input) const{
-    if (strcmp(node["type"].get<std::string>().c_str(), "leaf") == 0) { // leaf节点处理
 
-        std::vector<float> arr = node["value"][0];
-        auto maxElement = std::max_element(arr.begin(), arr.end());
-        return std::distance(arr.begin(), maxElement); // 叶节点，返回预测结果，即返回value数组中第几个概率是最大的
-    
-    } else { // node节点处理
-
-        std::string featureName = node["feature"].get<std::string>();
-        int future_id = node_dict.find(featureName)->second;
+float AttackDetectJson::predict_node(const json& nodes, int node_idx, const float* input) const {
+    const auto& node = nodes[node_idx];
+    if (node["is_leaf"].get<int>() == 1) {
+        return node["right"].get<int>();
+    } else {
+        int feature_id = node["feature"].get<int>() - 100;
         float threshold = node["threshold"].get<float>();
 
-        if (input[future_id] < threshold) {
-            return predict_node(node["left"], input);
+        if (input[feature_id] < threshold) {
+            return predict_node(nodes, node["left"].get<int>(), input);
         } else {
-            return predict_node(node["right"], input);
+            return predict_node(nodes, node["right"].get<int>(), input);
         }
     }
 }
@@ -74,7 +77,62 @@ float AttackDetectJson::predict() {
         Y_diff_mean, Y_diff_std, Y_diff_min, Y_diff_max, Y_diff_crestFactor,
         A_diff_mean, A_diff_std, A_diff_min, A_diff_max, A_diff_crestFactor
     };
-    return predict_node(_model, current_features);
+    return predict_node(_model, 0, current_features);
+}
+
+#endif
+
+#ifdef USE_EMBEDDED_JSON_MODEL
+
+AttackDetectEmbeddedJson::AttackDetectEmbeddedJson() : AttackDetectBase() {
+    // 解析嵌入的JSON字符串
+    DeserializationError error = deserializeJson(_doc, json_str_three);
+    if (error) {
+        
+        // 处理解析错误，例如 Serial.println(error.c_str());
+    }
+}
+
+
+float AttackDetectEmbeddedJson::predict() {
+    if (!dataProcess()) {
+        return -1.0f;
+    }
+    
+    std::array<float, AD_VAR_NUM> features = {
+        R_diff_mean, R_diff_std, R_diff_min, R_diff_max, R_diff_crestFactor,
+        P_diff_mean, P_diff_std, P_diff_min, P_diff_max, P_diff_crestFactor,
+        Y_diff_mean, Y_diff_std, Y_diff_min, Y_diff_max, Y_diff_crestFactor,
+        A_diff_mean, A_diff_std, A_diff_min, A_diff_max, A_diff_crestFactor
+    };
+    
+    JsonArray nodes = _doc.as<JsonArray>();
+    if (nodes.isNull() || nodes.size() == 0) {
+        return -1.0f;
+    }
+    
+    return predict_node(nodes, 0, features.data());
+}
+
+float AttackDetectEmbeddedJson::predict_node(const JsonArray& nodes, size_t node_idx, const float* input) const {
+    if (node_idx >= nodes.size()) {
+        return -1.0f;  // 无效索引，返回错误值
+    }
+    
+    JsonObject node = nodes[node_idx];
+    
+    if (node["is_leaf"].as<int>() == 1) {
+        return node["right"].as<float>();
+    } else {
+        // 非叶节点
+        int feature = node["feature"].as<int>();
+        int future_id = feature - 100;
+        float threshold = node["threshold"].as<float>();
+        
+        int next_idx = (input[future_id] < threshold) ? node["left"].as<int>() : node["right"].as<int>();
+        
+        return predict_node(nodes, next_idx, input);
+    }
 }
 
 #endif
